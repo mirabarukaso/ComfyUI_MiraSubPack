@@ -11,35 +11,40 @@ def _unwrap_vae(vae):
     return vae
 
 
+def _needs_fp16_acc_bypass():
+    """Kitchen fp16_conv3d is Sm80+; sub-sm_80 with --fast fp16_accumulation aborts."""
+    if not torch.cuda.is_available():
+        return False
+    major, _minor = torch.cuda.get_device_capability()
+    return major < 8
+
+
 @contextmanager
-def safe_vae_context(vae):
-    """Temporarily disable fused kitchen fp16_conv3d path for VAE encode/decode.
+def safe_vae_context():
+    """Keep Flux2 fused_norm, but skip kitchen fp16_conv3d on sub-sm_80 GPUs.
 
-    On sm_75 (e.g. TITAN RTX), Flux2 fused VAE + allow_fp16_accumulation can hit
-    unsupported CUTLASS Mma<16,8,16> and CUDA 719. Restores flags after the call
-    so global --fast fp16_accumulation still applies to sampling.
+    Crash path: forward_fused -> strip_conv -> conv_weight (5-D when
+    allow_fp16_accumulation) -> ck.fp16_conv3d (CUTLASS Sm80) -> CUDA 719 on
+    sm_75. Clearing only allow_fp16_accumulation forces padded_conv to use
+    torch.conv2d while fused_norm / forward_fused stay on (low VRAM peak).
+    Clearing fused_norm as well would fall into the classic path (~4x estimate)
+    and can OOM into auto-tiled decode on 8GB cards.
+    No-op on sm_80+ or when the flag is already off.
     """
-    vae = _unwrap_vae(vae)
-    mm = torch.backends.cuda.matmul
-    had_acc = hasattr(mm, "allow_fp16_accumulation")
-    old_acc = mm.allow_fp16_accumulation if had_acc else None
-    if had_acc:
-        mm.allow_fp16_accumulation = False
+    if not _needs_fp16_acc_bypass():
+        yield
+        return
 
-    restored = []
-    fsm = getattr(vae, "first_stage_model", None)
-    if fsm is not None:
-        for m in fsm.modules():
-            if hasattr(m, "fused_norm") and m.fused_norm:
-                restored.append((m, True))
-                m.fused_norm = False
+    mm = torch.backends.cuda.matmul
+    if not getattr(mm, "allow_fp16_accumulation", False):
+        yield
+        return
+
+    mm.allow_fp16_accumulation = False
     try:
         yield
     finally:
-        for m, v in restored:
-            m.fused_norm = v
-        if had_acc:
-            mm.allow_fp16_accumulation = old_acc
+        mm.allow_fp16_accumulation = True
 
 
 class SafeVAE:
@@ -57,19 +62,19 @@ class SafeVAE:
         object.__setattr__(self, "_vae", _unwrap_vae(vae))
 
     def encode(self, *args, **kwargs):
-        with safe_vae_context(self._vae):
+        with safe_vae_context():
             return self._vae.encode(*args, **kwargs)
 
     def decode(self, *args, **kwargs):
-        with safe_vae_context(self._vae):
+        with safe_vae_context():
             return self._vae.decode(*args, **kwargs)
 
     def encode_tiled(self, *args, **kwargs):
-        with safe_vae_context(self._vae):
+        with safe_vae_context():
             return self._vae.encode_tiled(*args, **kwargs)
 
     def decode_tiled(self, *args, **kwargs):
-        with safe_vae_context(self._vae):
+        with safe_vae_context():
             return self._vae.decode_tiled(*args, **kwargs)
 
     def __getattr__(self, name):
@@ -150,7 +155,8 @@ class VAEEncode_Mira(io.ComfyNode):
             category=CAT,
             description=(
                 "Encode images to latent. Batch>1 processes one image at a time. "
-                "Temporarily disables fused kitchen fp16 VAE path (sm_75 safe). "
+                "On sub-sm_80 GPUs, temporarily clears allow_fp16_accumulation so "
+                "Flux2 fused VAE uses conv2d instead of kitchen fp16_conv3d. "
                 "mode=tiled uses VAE encode_tiled."
             ),
             inputs=[
@@ -202,7 +208,6 @@ class VAEEncode_Mira(io.ComfyNode):
             outputs=[
                 io.Latent.Output(display_name="samples"),
             ],
-            is_output_node=True,
         )
 
     @classmethod
@@ -216,9 +221,10 @@ class VAEEncode_Mira(io.ComfyNode):
         temporal_size=64,
         temporal_overlap=8,
     ) -> io.NodeOutput:
+        vae = _unwrap_vae(vae)
         batch_size = pixels.shape[0]
 
-        with safe_vae_context(vae):
+        with safe_vae_context():
             if batch_size == 1:
                 latent = _encode_one(
                     vae, pixels, mode, tile_size, overlap, temporal_size, temporal_overlap
@@ -261,7 +267,8 @@ class VAEDecode_Mira(io.ComfyNode):
             category=CAT,
             description=(
                 "Decode latents to images. Batch>1 processes one latent at a time. "
-                "Temporarily disables fused kitchen fp16 VAE path (sm_75 safe). "
+                "On sub-sm_80 GPUs, temporarily clears allow_fp16_accumulation so "
+                "Flux2 fused VAE uses conv2d instead of kitchen fp16_conv3d. "
                 "mode=tiled uses VAE decode_tiled."
             ),
             inputs=[
@@ -313,7 +320,6 @@ class VAEDecode_Mira(io.ComfyNode):
             outputs=[
                 io.Image.Output(display_name="image"),
             ],
-            is_output_node=True,
         )
 
     @classmethod
@@ -327,13 +333,14 @@ class VAEDecode_Mira(io.ComfyNode):
         temporal_size=64,
         temporal_overlap=8,
     ) -> io.NodeOutput:
+        vae = _unwrap_vae(vae)
         latent = samples["samples"]
         if hasattr(latent, "is_nested") and latent.is_nested:
             latent = latent.unbind()[0]
 
         batch_size = latent.shape[0]
 
-        with safe_vae_context(vae):
+        with safe_vae_context():
             if batch_size == 1:
                 images = _decode_one(
                     vae, latent, mode, tile_size, overlap, temporal_size, temporal_overlap
@@ -370,7 +377,7 @@ class VAESafePassthrough_Mira(io.ComfyNode):
             category=CAT,
             description=(
                 "Pass-through VAE wrapper. encode/decode/encode_tiled/decode_tiled "
-                "temporarily disable fused kitchen fp16 VAE path (sm_75 safe). "
+                "apply the same sub-sm_80 fp16_accumulation bypass as the Mira VAE nodes. "
                 "Use when a node keeps the VAE socket and calls encode/decode inside "
                 "(Impact Pack FaceDetailer), which graph VAEEncode_MiraSubPack cannot rewrite."
             ),
