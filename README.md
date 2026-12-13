@@ -30,6 +30,42 @@ Examples: `examples/MiraITU_workflow.png`, `examples/MiraITU_sample.png`, `examp
 <img src="examples/MiraITU_FLUX2_workflow.png" width="600">
 
 
+## Kandinsky ImageSR (Mira/SubPack/ImageSR)
+Fork of [Kandinsky ImageSR 2.0](https://github.com/kandinskylab/kandinsky-image-sr) with `dtype_mode` for GPUs without native bf16 (e.g. Titan RTX). Node ids use `_miraSubPack` so they can coexist with the official package.
+
+- **Load Kandinsky ImageSR 2.0 (miraSubPack)** `LoadKandinskyImageSR_miraSubPack`: load a local Diffusers bundle (`model_index.json` + `transformer/` + `vae/`). Default model path: `F:\Kandinsky-ImageSR`.
+- **Upscale with Kandinsky ImageSR 2.0 (miraSubPack)** `KandinskyImageSRUpscale_miraSubPack`: target `scale` 1.0..8.0 step 0.1. **Recommended: 1 / 2 / 4** (calibrated presets).
+  - Single-pass (`pass_mode=single`, or `auto` when `scale ≤ 4`): pick smallest calibrated `F >= scale` (`1→x1`, `≤2→x2`, else `x4`) then resize; prefers **downscale-only** after SR.
+  - Cascade (`pass_mode=auto` when `scale > 4`, or `pass_mode=cascade`): e.g. **6x → x2 then resize to 1.5x, then x4** (`mid = scale/4`, then x4). Avoids bicubic-upscaling past x4; costs two SR passes.
+  - `resize_method`: `lanczos` (default) / `bicubic` / `bilinear` / `area` / `nearest-exact`. Creativity 0..8.
+  - Progress: tile-level ComfyUI progress bar (cascade/batch accumulate across stages).
+
+Loader fields:
+
+- `dtype_mode`: `bf16` (official, needs native bf16 GPU), `fp32`, or `fp16_cast` (load fp32 then cast compute weights to fp16; keep modulation tables in fp32). On Titan RTX use `fp16_cast` or `fp32`.
+- `transformer_weights`: leave **empty** for the normal full bundle in `model`. Optional path to a quantized transformer only (GGUF / INT8·W4A8 ConvRot / FP8); VAE still comes from `model`. Quantized weights currently require `dtype_mode=bf16`.
+- `compile_vae_decoder` / `compile_vae_encoder` / `compile_dit`: optional `torch.compile` for repeated runs (first run pays compile cost). Decoder is usually the most useful; encoder may slightly change fine detail; dit compiles the repeated transformer blocks. Leave all off unless you are batching many images and know compile is stable in your env.
+- `attention`: `native` (PyTorch SDPA) by default; `flash3` needs a supported Hopper GPU.
+
+Requires `diffusers>=0.41.0` (+ `accelerate`) in the **same** Python env that launches ComfyUI (e.g. `F:\ComfyUI\venv-sage22`). See `requirements.txt`. Example workflow: `examples/Kandinsky_ImageSR_miraSubPack_preview.json`.
+
+### ImageSR dtype benchmark (Titan RTX, sm75)
+- GPU: Titan RTX (no native bf16). Env: `venv-sage22`, Python 3.12, torch 2.14.1+cu132, diffusers 0.43.0, native SDPA attention.
+- Input: `examples/Kandinsky_ImageSR_fp16.png` (1088x768), creativity 4, local bundle `F:\Kandinsky-ImageSR`.
+- 1 warmup + mean of 2 timed runs (model load excluded). Peak = `torch.cuda.max_memory_allocated` during the timed run.
+- `bf16` refused on this GPU (same gate as the loader).
+
+| dtype_mode | x2 s/image | x2 peak VRAM | x4 s/image | x4 peak VRAM |
+|---|---:|---:|---:|---:|
+| bf16 | n/a | n/a | n/a | n/a |
+| fp32 | 28.9 | 18.3 GiB | 108.0 | 18.5 GiB |
+| fp16_cast | 8.6 | 11.0 GiB | 33.5 | 11.2 GiB |
+
+`fp16_cast` is ~3.4x faster than `fp32` here and saves ~7 GiB. Raw numbers: `examples/Kandinsky_ImageSR_bench.json`.
+
+<img src="examples/Kandinsky_ImageSR_fp16.png" width="600">
+
+
 ## Utils (Mira/SubPack/Utils)
 - **VAE Encode (Mira SubPack)** `VAEEncode_MiraSubPack`: Encode images to latent. Batch > 1 encodes one image at a time. On sub-sm_80 GPUs (e.g. TITAN RTX / 2070S), temporarily clears `allow_fp16_accumulation` around the call so Flux2 fused VAE uses `conv2d` instead of kitchen `fp16_conv3d` (avoids CUDA 719 with `--fast fp16_accumulation`) while keeping `fused_norm` for low VRAM. No-op on sm_80+. `mode`: `direct` or `tiled` (optional tile/overlap/temporal params).
 - **VAE Decode (Mira SubPack)** `VAEDecode_MiraSubPack`: Decode latents to images with the same batch strategy, bypass, and `direct` / `tiled` switch.

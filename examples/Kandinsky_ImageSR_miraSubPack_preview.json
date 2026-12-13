@@ -1,0 +1,128 @@
+{
+  "last_node_id": 4,
+  "last_link_id": 3,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [0, 255],
+      "size": [315, 314],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [1]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": ["1.jpg", "image"]
+    },
+    {
+      "id": 2,
+      "type": "LoadKandinskyImageSR_miraSubPack",
+      "pos": [0, 40],
+      "size": [420, 220],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "imagesr_model",
+          "type": "KANDINSKY_IMAGESR_MODEL_miraSubPack",
+          "links": [2]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadKandinskyImageSR_miraSubPack"
+      },
+      "widgets_values": [
+        "F:\\Kandinsky-ImageSR",
+        "",
+        "fp16_cast",
+        false,
+        false,
+        false,
+        "native"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "KandinskyImageSRUpscale_miraSubPack",
+      "pos": [460, 155],
+      "size": [340, 125],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "imagesr_model",
+          "type": "KANDINSKY_IMAGESR_MODEL_miraSubPack",
+          "link": 2
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [3]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KandinskyImageSRUpscale_miraSubPack"
+      },
+      "widgets_values": [2.0, "lanczos", "auto", 4]
+    },
+    {
+      "id": 4,
+      "type": "PreviewImage",
+      "pos": [840, 155],
+      "size": [320, 300],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 3
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": []
+    }
+  ],
+  "links": [
+    [1, 1, 0, 3, 1, "IMAGE"],
+    [2, 2, 0, 3, 0, "KANDINSKY_IMAGESR_MODEL_miraSubPack"],
+    [3, 3, 0, 4, 0, "IMAGE"]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [0, 0]
+    }
+  },
+  "version": 0.4
+}

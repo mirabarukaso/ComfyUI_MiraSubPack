@@ -1,9 +1,13 @@
+import logging
+
 from .image_util import ImageMergeByPixelAlign
 from .image_tiled_upscaler import MiraITUPipelineExtract, MiraITUPipelineCombine, ImageTiledKSamplerWithTagger, OverlappedImageMerge, OverlappedLatentMerge, \
     TiledImageColorCorrection, ImageCropTiles, ImageCropTilesByPixels, LatentUpscaleAndCropTiles, MiraImageUpscaleCalculator
 from .image_tiles_llm import ImageTilesToLLM
 from .utils import VAEEncode_Mira, VAEDecode_Mira, VAESafePassthrough_Mira
 from .Model.nodes_sage_fp16 import SageFP16Switch_Mira, UNETLoaderFP16Storage_Mira
+
+_logger = logging.getLogger(__name__)
 
 
 NODE_CLASS_MAPPINGS = {
@@ -51,5 +55,17 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "SageFP16Switch_MiraSubPack": "Sage FP16 Switch (Mira SubPack)",
     "UNETLoaderFP16Storage_MiraSubPack": "Load Diffusion Model FP16 Storage (Mira SubPack)",
 }
+
+# ComfyUI skips comfy_entrypoint when NODE_CLASS_MAPPINGS exists, so register here.
+try:
+    from .kandinsky_imagesr_nodes import LoadKandinskyImageSR, KandinskyImageSRUpscale
+
+    NODE_CLASS_MAPPINGS["LoadKandinskyImageSR_miraSubPack"] = LoadKandinskyImageSR
+    NODE_CLASS_MAPPINGS["KandinskyImageSRUpscale_miraSubPack"] = KandinskyImageSRUpscale
+    NODE_DISPLAY_NAME_MAPPINGS["LoadKandinskyImageSR_miraSubPack"] = "Load Kandinsky ImageSR 2.0 (miraSubPack)"
+    NODE_DISPLAY_NAME_MAPPINGS["KandinskyImageSRUpscale_miraSubPack"] = "Upscale with Kandinsky ImageSR 2.0 (miraSubPack)"
+except Exception as exc:
+    _logger.warning("Kandinsky ImageSR nodes unavailable: %s", exc)
+
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

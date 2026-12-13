@@ -1,0 +1,110 @@
+{
+  "gpu": "NVIDIA TITAN RTX",
+  "bf16_native": false,
+  "torch": "2.14.1+cu132",
+  "image": "F:\\ComfyUI\\ComfyUI_windows_portable\\ComfyUI\\custom_nodes\\miraSubPack\\examples\\Kandinsky_ImageSR_fp16.png",
+  "image_size": [
+    1088,
+    768
+  ],
+  "model": "F:\\Kandinsky-ImageSR",
+  "creativity": 4,
+  "results": [
+    {
+      "dtype_mode": "bf16",
+      "scale": 2,
+      "ok": false,
+      "error": "native bf16 unsupported on this GPU"
+    },
+    {
+      "dtype_mode": "bf16",
+      "scale": 4,
+      "ok": false,
+      "error": "native bf16 unsupported on this GPU"
+    },
+    {
+      "dtype_mode": "fp32",
+      "scale": 2,
+      "load_s": 8.038,
+      "load_peak_mib": 15623.4,
+      "warmup": 1,
+      "timed_runs": 2,
+      "times_s": [
+        29.51,
+        28.24
+      ],
+      "mean_s": 28.875,
+      "peak_mib": [
+        18775.6,
+        18775.6
+      ],
+      "mean_peak_mib": 18775.6,
+      "max_peak_mib": 18775.6,
+      "ok": true,
+      "error": null
+    },
+    {
+      "dtype_mode": "fp32",
+      "scale": 4,
+      "load_s": 6.844,
+      "load_peak_mib": 15625.1,
+      "warmup": 1,
+      "timed_runs": 2,
+      "times_s": [
+        108.131,
+        107.894
+      ],
+      "mean_s": 108.013,
+      "peak_mib": [
+        18923.1,
+        18923.1
+      ],
+      "mean_peak_mib": 18923.1,
+      "max_peak_mib": 18923.1,
+      "ok": true,
+      "error": null
+    },
+    {
+      "dtype_mode": "fp16_cast",
+      "scale": 2,
+      "load_s": 6.953,
+      "load_peak_mib": 7735.9,
+      "warmup": 1,
+      "timed_runs": 2,
+      "times_s": [
+        8.54,
+        8.65
+      ],
+      "mean_s": 8.595,
+      "peak_mib": [
+        11264.7,
+        11264.7
+      ],
+      "mean_peak_mib": 11264.7,
+      "max_peak_mib": 11264.7,
+      "ok": true,
+      "error": null
+    },
+    {
+      "dtype_mode": "fp16_cast",
+      "scale": 4,
+      "load_s": 7.064,
+      "load_peak_mib": 7735.9,
+      "warmup": 1,
+      "timed_runs": 2,
+      "times_s": [
+        33.561,
+        33.497
+      ],
+      "mean_s": 33.529,
+      "peak_mib": [
+        11419.7,
+        11419.7
+      ],
+      "mean_peak_mib": 11419.7,
+      "max_peak_mib": 11419.7,
+      "ok": true,
+      "error": null
+    }
+  ]
+}
