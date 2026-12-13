@@ -49,6 +49,33 @@ Loader fields:
 
 Requires `diffusers>=0.41.0` (+ `accelerate`) in the **same** Python env that launches ComfyUI (e.g. `F:\ComfyUI\venv-sage22`). See `requirements.txt`. Example workflow: `examples/Kandinsky_ImageSR_miraSubPack_preview.json`.
 
+### Model layout (required)
+Download the Diffusers bundle from Hugging Face [`kandinskylab/Kandinsky-ImageSR-2.0`](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) and keep this **exact** folder shape. The loader `model` field must point at the **bundle root** (the folder that contains `model_index.json`), not at `transformer/` or `vae/` alone.
+
+Example (local path used in this pack):
+
+```text
+F:\Kandinsky-ImageSR\
+  model_index.json
+  transformer\
+    config.json
+    diffusion_pytorch_model.safetensors   # ~7.6 GB
+  vae\
+    config.json
+    diffusion_pytorch_model.safetensors   # ~160 MB
+```
+
+Suggested download (pinned BF16 + baked modulation revision):
+
+```bash
+hf download kandinskylab/Kandinsky-ImageSR-2.0 \
+  --revision 44f95143faaac940723baba66e82ad01e8f0cba7 \
+  --include model_index.json --include "transformer/*" --include "vae/*" \
+  --local-dir F:\Kandinsky-ImageSR
+```
+
+Do **not** flatten files into `ComfyUI/models/diffusion_models` as a single `.safetensors` without `model_index.json` / `transformer/` / `vae/` — that is not a Diffusers pipeline root and will not load as-is.
+
 ### ImageSR dtype benchmark (Titan RTX, sm75)
 - GPU: Titan RTX (no native bf16). Env: `venv-sage22`, Python 3.12, torch 2.14.1+cu132, diffusers 0.43.0, native SDPA attention.
 - Input: `examples/Kandinsky_ImageSR_fp16.png` (1088x768), creativity 4, local bundle `F:\Kandinsky-ImageSR`.
